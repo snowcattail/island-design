@@ -12,7 +12,6 @@
   </p>
   <p>面向现代 Web 应用的 <strong>基于 npm Workspaces 的 React 组件库与研发体系</strong>。</p>
   <p>将设计变量、通用状态逻辑与 42 个 UI 组件分层维护，解决跨项目复用、构建边界、复杂交互与主题一致性问题。</p>
-  <p><a href="https://star-history.dera.page/#snowcattail/island-design&amp;Date"><img src="https://star-history.dera.page/svg?repos=snowcattail/island-design&amp;type=Date" alt="Star History Chart"></a></p>
 </div>
 
 ## 项目预览
