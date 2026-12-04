@@ -66,8 +66,9 @@ build logic without preserving the following breaks consumer tree-shaking:
   The published JavaScript keeps package imports for these three external runtime dependencies. The consumer's bundler
   resolves imports reachable from the components in use. Do not add further runtime dependencies.
 
-`prepublishOnly` in `packages/components/package.json` runs the root workspace build and the declaration check, so a publish always ships a fresh artifact and never
-ships declarations the ESM module graph cannot resolve.
+`prepublishOnly` in `packages/components/package.json` builds the component workspace directly from source, then runs
+`check:bundle` and the ESM declaration check. The bundle check requires the bundled hooks and theme and rejects
+workspace package references in the package manifest and the emitted JavaScript, declarations, and CSS.
 
 ## Badges
 

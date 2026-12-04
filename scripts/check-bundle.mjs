@@ -9,7 +9,7 @@
  * 而 React 19 已移除该字段 → 消费方调用 `Notification.success()` 时抛
  * `TypeError: Cannot set properties of undefined (setting 'usingClientEntryPoint')`（issue #78）。
  *
- * 运行时依赖（dayjs / naive-icons）是**故意**打进产物的，不在此检查范围。
+ * 组件包内置 hooks 和 tokens，发布产物必须能脱离这两个 workspace 包使用。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { resolve, relative } from 'path';
@@ -17,7 +17,8 @@ import { fileURLToPath } from 'url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = resolve(__dirname, '..');
-const DIST = resolve(ROOT, 'packages/components/dist');
+const PACKAGE_DIR = resolve(ROOT, 'packages/components');
+const DIST = resolve(PACKAGE_DIR, 'dist');
 
 const FORBIDDEN = ['react', 'react-dom', 'classnames'];
 
@@ -122,7 +123,9 @@ for (const out of ['es', 'cjs']) {
 // 或把 CSS 当 JS 解析的 SyntaxError —— 整个包在纯 Node 里就加载不了（SSR 同样中招）。
 // 样式统一走 `@snowcattail/island-design/style`，场景图用 new URL(..., import.meta.url) 引用。
 const fileImports = [];
-const scanFileImports = (dir) => {
+const workspaceReferences = [];
+const workspacePackage = /@island-design\/(?:hooks|tokens)(?=\/|["'\s)]|$)/;
+const scanImports = (dir) => {
     let entries;
     try {
         entries = readdirSync(dir);
@@ -137,14 +140,19 @@ const scanFileImports = (dir) => {
         } catch {
             continue;
         }
-        if (st.isDirectory()) scanFileImports(full);
-        else if (/\.(js|cjs|mjs)$/.test(entry)) {
+        if (st.isDirectory()) scanImports(full);
+        else if (/\.(js|cjs|mjs|css|ts)$/.test(entry)) {
             let text;
             try {
                 text = readFileSync(full, 'utf8');
             } catch {
                 continue;
             }
+            const workspaceReference = text.match(workspacePackage);
+            if (workspaceReference) {
+                workspaceReferences.push(`${relative(ROOT, full)} → ${workspaceReference[0]}`);
+            }
+            if (!/\.(js|cjs|mjs)$/.test(entry)) continue;
             const re =
                 /(?:from\s*|import\s*|require\s*\(\s*)["'](\.[^"']+\.(?:css|less|sass|scss|svg|png|jpe?g|webp|gif))["']/g;
             for (const m of text.matchAll(re)) {
@@ -153,12 +161,31 @@ const scanFileImports = (dir) => {
         }
     }
 };
-for (const out of ['es', 'cjs']) {
-    const dir = resolve(DIST, out);
-    if (existsSync(dir)) scanFileImports(dir);
+scanImports(DIST);
+
+const manifest = JSON.parse(readFileSync(resolve(PACKAGE_DIR, 'package.json'), 'utf8'));
+for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+    for (const [name, version] of Object.entries(manifest[field] ?? {})) {
+        if (workspacePackage.test(name) || version.startsWith('file:')) {
+            workspaceReferences.push(`package.json → ${field}.${name} (${version})`);
+        }
+    }
 }
 
-if (violations.length > 0 || stale.length > 0 || fileImports.length > 0) {
+const hookEntries = ['es/hooks/src/index.js', 'cjs/hooks/src/index.cjs', 'types/hooks/src/index.d.ts'];
+const missingWorkspaceArtifacts = hookEntries.filter((file) => !existsSync(resolve(DIST, file)));
+const stylesheet = resolve(DIST, 'index.css');
+if (!existsSync(stylesheet) || !/--island-primary-color\s*:/.test(readFileSync(stylesheet, 'utf8'))) {
+    missingWorkspaceArtifacts.push('index.css (--island-primary-color)');
+}
+
+if (
+    violations.length ||
+    stale.length ||
+    fileImports.length ||
+    workspaceReferences.length ||
+    missingWorkspaceArtifacts.length
+) {
     if (violations.length > 0 || stale.length > 0) {
         console.error('[check:bundle] ✗ 产物里出现了不该被打包进去的 peer 依赖');
         for (const v of violations) console.error(`  · ${v}`);
@@ -172,8 +199,17 @@ if (violations.length > 0 || stale.length > 0 || fileImports.length > 0) {
             '  → 样式走 `@snowcattail/island-design/style`；图片用 new URL(..., import.meta.url) 引用，不产生模块依赖'
         );
     }
+    if (workspaceReferences.length > 0) {
+        console.error('[check:bundle] ✗ 组件包含有工作区依赖引用');
+        for (const reference of workspaceReferences) console.error(`  · ${reference}`);
+    }
+    if (missingWorkspaceArtifacts.length > 0) {
+        console.error('[check:bundle] ✗ 组件包缺少 hooks 或 tokens 产物');
+        for (const file of missingWorkspaceArtifacts) console.error(`  · ${file}`);
+    }
     process.exit(1);
 }
 
 console.log('[check:bundle] ✓ 产物里没有被打包进去的 peer 依赖（react / react-dom / classnames）');
 console.log('[check:bundle] ✓ 产物 JS 里没有文件式导入（纯 Node / SSR 可加载）');
+console.log('[check:bundle] ✓ hooks 和 tokens 产物已内置，组件包没有工作区依赖引用');

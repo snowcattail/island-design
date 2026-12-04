@@ -27,7 +27,8 @@
 - `files` 把发布的 tarball 限制在构建产物加 README。
 - `dependencies` 包含 `classnames`、`naive-icons`（图标集）和 `dayjs`（日期层，见 [ADR 0005](../adr/0005-dayjs-as-the-date-layer.md)）。Hooks 与 Token 随组件包交付。发布的 JavaScript 保留对这三个 external 运行时依赖的包导入，消费者的打包器解析所用组件可达的导入。不得再新增运行时依赖。
 
-`packages/components/package.json` 中的 `prepublishOnly` 会执行根 workspace 构建与类型声明检查，因此每次发布带出去的都是新鲜产物，且绝不会带上 ESM 模块图解析不了的类型声明。
+`packages/components/package.json` 中的 `prepublishOnly` 直接从源码构建组件包，然后执行 `check:bundle` 和 ESM 类型声明检查。
+`check:bundle` 确认发布产物包含 hooks 和主题，并拒绝发布清单、JavaScript、类型声明和 CSS 中的工作区包引用。
 
 ## 徽章
 

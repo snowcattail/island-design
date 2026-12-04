@@ -64,7 +64,7 @@
         "access": "public"
     },
     "scripts": {
-        "prepublishOnly": "npm run build --prefix ../.. && node ../../scripts/check-dts-esm.mjs",
+        "prepublishOnly": "npm run build && node ../../scripts/check-bundle.mjs && node ../../scripts/check-dts-esm.mjs",
         "build": "vite build && tsc --project tsconfig.build.json --emitDeclarationOnly && tsc --project ../hooks/tsconfig.json --emitDeclarationOnly --outDir dist/types/hooks/src && node ../../scripts/fix-dts-extensions.mjs",
         "test": "vitest",
         "test:run": "vitest run",
